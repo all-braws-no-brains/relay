@@ -1,23 +1,71 @@
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt};
 
-/// Newline-delimited JSON client commands.
+/// Newline-delimited JSON client commands. The optional registration token is
+/// omitted by legacy clients when server-side authentication is disabled.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientFrame {
-    Register { peer_id: String },
-    Send { to: String, payload: String },
-    Broadcast { payload: String },
+    Register {
+        peer_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        token: Option<String>,
+    },
+    Send {
+        to: String,
+        payload: String,
+    },
+    Broadcast {
+        payload: String,
+    },
+    JoinRoom {
+        room: String,
+    },
+    LeaveRoom {
+        room: String,
+    },
+    PublishRoom {
+        room: String,
+        payload: String,
+    },
+    ListRooms,
     Ping,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct RoomPresence {
+    pub name: String,
+    pub members: Vec<String>,
 }
 
 /// Newline-delimited JSON server responses.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ServerFrame {
-    Registered { peer_id: String },
-    Message { from: String, payload: String },
-    Error { message: String },
+    Registered {
+        peer_id: String,
+    },
+    Message {
+        from: String,
+        payload: String,
+    },
+    RoomJoined {
+        room: String,
+    },
+    RoomLeft {
+        room: String,
+    },
+    RoomMessage {
+        room: String,
+        from: String,
+        payload: String,
+    },
+    Rooms {
+        rooms: Vec<RoomPresence>,
+    },
+    Error {
+        message: String,
+    },
     Pong,
 }
 

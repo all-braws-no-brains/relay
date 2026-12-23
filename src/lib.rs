@@ -4,4 +4,4 @@ pub mod peer;
 pub mod protocol;
 pub mod server;
 
-pub use server::RelayServer;
+pub use server::{RelayConfig, RelayServer, TlsConfig};

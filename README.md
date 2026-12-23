@@ -21,6 +21,7 @@ Client frames:
 
 ~~~json
 {"type":"register","peer_id":"alice"}
+{"type":"register","peer_id":"alice","token":"<bearer-token>"}
 {"type":"send","to":"bob","payload":"hello"}
 {"type":"broadcast","payload":"hello everyone"}
 {"type":"ping"}
@@ -75,9 +76,10 @@ The integration tests start a local relay on an ephemeral port, register two pee
 
 ## Security and limitations
 
-- No TLS or authentication is implemented. Run only on a trusted network or behind a secure transport/reverse proxy.
-- Peer IDs are names, not identities. The first connected client can claim an unused ID.
-- State is in memory; there is no persistence, reconnection history or decentralized discovery.
+- TLS and bearer authentication are optional; plaintext and unauthenticated registration remain the defaults for local development.
+- Peer IDs are names, not identities. The first authenticated client can claim an unused ID.
+- Peer and room state are in memory; there is no persistence, reconnection history or decentralized discovery.
+- Room membership is not an authorization system; every member can publish and read room messages.
 - Slow recipients are isolated by bounded outbound channels; full channels may cause a sender to wait.
 - The server is a single-process relay and is not designed as a production public messaging service.
 
@@ -103,3 +105,40 @@ discovery.announce(&DiscoveryAnnouncement {
 
 Multicast availability depends on the host network and interface. Announcements
 are unauthenticated and should be treated as hints, not trusted identity.
+
+
+## Optional TLS and authentication
+
+Plain TCP remains the default for local development. To enable TLS, set both certificate and private-key paths. PEM certificates and private keys are loaded at startup. Do not commit private keys.
+
+~~~sh
+RELAY_TLS_CERT=/etc/relay/server-cert.pem \
+RELAY_TLS_KEY=/etc/relay/server-key.pem \
+RELAY_AUTH_TOKEN="$RELAY_SHARED_BEARER_TOKEN" \
+cargo run -- server 0.0.0.0:8082
+~~~
+
+When RELAY_AUTH_TOKEN is set, registration must include the same bearer token. The client CLI reads that variable too. To use TLS from the CLI, set RELAY_TLS_CA_CERT to a PEM CA/server certificate trusted by the client and optionally set RELAY_TLS_SERVER_NAME (default localhost). The server hashes supplied and configured tokens with SHA-256 and compares fixed-size digests using a constant-time equality operation. Keep the token in a secret manager or protected environment, use TLS on untrusted networks, and rotate the token if it is exposed.
+
+## Rooms and channels
+
+After registration, peers can join and leave named rooms, publish to a room, and request room presence. Room names are 1 to 64 ASCII letters, digits, hyphens or underscores. A publisher must be a current room member. Messages are delivered only to current members, including the publisher. Disconnect removes the peer from every room and empty rooms disappear.
+
+Wire examples:
+
+~~~json
+{"type":"join_room","room":"engineering"}
+{"type":"publish_room","room":"engineering","payload":"build green"}
+{"type":"leave_room","room":"engineering"}
+{"type":"list_rooms"}
+~~~
+
+The CLI accepts /join engineering, /room engineering build green, /leave engineering, and /rooms.
+
+## Security and operational notes
+
+- TLS is optional; plaintext is still the default. Set both TLS paths to enable encrypted transport.
+- Bearer authentication is optional and is enforced during registration when RELAY_AUTH_TOKEN is configured.
+- Room membership and peer presence are in-memory and disappear on server restart.
+- This relay does not provide per-room ACLs, token expiry, identity federation, message persistence, or end-to-end encryption. All members of a room can read its messages.
+- Use a strong randomly generated token and a trusted certificate chain in production. The test suite generates its own ephemeral self-signed certificate and does not store credentials in the repository.
